@@ -5,7 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
+import java.sql.Timestamp;
 
 @Service
 public class BookingAttemptServiceImpl implements BookingAttemptService {
@@ -22,13 +22,13 @@ public class BookingAttemptServiceImpl implements BookingAttemptService {
                 INSERT INTO booking_attempts (
                     user_id,
                     screening_id,
-                    successful,
-                    reason,
+                    result,
+                    failure_reason,
                     created_at
                 )
-                VALUES (?, ?, TRUE, NULL, ?)
+                VALUES (?, ?, 'SUCCESS', NULL, ?)
                 """)
-                .params(userId, screeningId, Instant.now())
+                .params(userId, screeningId, Timestamp.from(java.time.Instant.now()))
                 .update();
     }
 
@@ -39,14 +39,14 @@ public class BookingAttemptServiceImpl implements BookingAttemptService {
                 INSERT INTO booking_attempts (
                     user_id,
                     screening_id,
-                    successful,
-                    reason,
+                    result,
+                    failure_reason,
                     created_at
                 )
                 VALUES (
                     CASE WHEN EXISTS (SELECT 1 FROM users WHERE id = ?) THEN ? ELSE NULL END,
                     CASE WHEN EXISTS (SELECT 1 FROM screenings WHERE id = ?) THEN ? ELSE NULL END,
-                    FALSE,
+                    'FAILED',
                     ?,
                     ?
                 )
@@ -55,7 +55,7 @@ public class BookingAttemptServiceImpl implements BookingAttemptService {
                         userId, userId,
                         screeningId, screeningId,
                         reason,
-                        Instant.now()
+                        Timestamp.from(java.time.Instant.now())
                 )
                 .update();
     }
