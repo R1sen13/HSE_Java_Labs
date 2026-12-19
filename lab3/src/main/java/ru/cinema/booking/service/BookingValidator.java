@@ -37,21 +37,10 @@ public class BookingValidator {
             throw new BookingException("INVALID_SEATS", "Места не принадлежат сеансу");
         }
 
-        int row = seats.getFirst().rowNumber();
-        int min = Integer.MAX_VALUE;
-        int max = Integer.MIN_VALUE;
         for (Seat seat : seats) {
-            if (seat.rowNumber() != row) {
-                throw new BookingException("NON_ADJACENT_SEATS", "Выберите один ряд");
-            }
             if (!"AVAILABLE".equals(seat.status())) {
                 throw new BookingException("SEAT_UNAVAILABLE", "Одно из мест уже занято");
             }
-            min = Math.min(min, seat.seatNumber());
-            max = Math.max(max, seat.seatNumber());
-        }
-        if (max - min + 1 != requested) {
-            throw new BookingException("NON_ADJACENT_SEATS", "Выберите места подряд");
         }
     }
 }

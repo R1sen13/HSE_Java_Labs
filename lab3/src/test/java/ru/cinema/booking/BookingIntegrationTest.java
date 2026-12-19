@@ -98,6 +98,15 @@ class BookingIntegrationTest {
     }
 
     @Test
+    void allowsSeatsWithGapsAndDifferentRows() {
+        var held = book(1, 31L, 33L, 42L);
+
+        assertEquals(3, held.seatIds().size());
+        assertEquals(1050, held.totalAmount().intValueExact());
+        assertEquals(3, count("SELECT count(*) FROM screening_seats WHERE status='HELD'"));
+    }
+
+    @Test
     void cancellationReleasesOnlyOwnedSeats() {
         long id = book(1, 31L).reservationId();
         assertThrows(BookingException.class, () -> reservations.cancel(id, 2));

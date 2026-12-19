@@ -27,9 +27,12 @@ class BookingValidatorTest {
         var next = new Seat(23, 1, 2, "AVAILABLE", BigDecimal.TEN);
         var gap = new Seat(11, 1, 3, "AVAILABLE", BigDecimal.TEN);
         var otherRow = new Seat(12, 2, 2, "AVAILABLE", BigDecimal.TEN);
+        var unavailable = new Seat(13, 2, 3, "HELD", BigDecimal.TEN);
+
         validator.validateSeats(List.of(next, first), 2);
-        assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first, gap), 2));
-        assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first, otherRow), 2));
+        assertDoesNotThrow(() -> validator.validateSeats(List.of(first, gap), 2));
+        assertDoesNotThrow(() -> validator.validateSeats(List.of(first, otherRow), 2));
         assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first), 2));
+        assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first, unavailable), 2));
     }
 }
