@@ -147,13 +147,10 @@ function updateOrder() {
     const seatLabels = selected.map(seat => `ряд ${seat.rowNumber}, место ${seat.seatNumber}`);
 
     $('orderMovie').textContent = movie ? movie.title : 'Фильм не выбран';
-    $('selectionInfo').textContent = seatLabels.length ? seatLabels.join(' · ') : 'Выберите места подряд в одном ряду';
+    $('selectionInfo').textContent = seatLabels.length ? seatLabels.join(' · ') : 'Выберите места';
     $('selectionTotal').textContent = money(total);
-    const adjacent = selected.every((seat, index) =>
-        seat.rowNumber === selected[0].rowNumber && seat.seatNumber === selected[0].seatNumber + index);
     if (!state.selectedUserId) $('selectionInfo').textContent = 'Выберите имя в поле «Кто бронирует»';
-    if (!adjacent) $('selectionInfo').textContent = 'Выберите места подряд в одном ряду';
-    $('reserveButton').disabled = !adjacent || selected.length === 0 || !screening || !state.selectedUserId;
+    $('reserveButton').disabled = selected.length === 0 || !screening || !state.selectedUserId;
 }
 
 async function loadUsers() {

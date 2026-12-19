@@ -79,23 +79,30 @@ class BookingIntegrationTest {
     }
 
     @Test
-    void rejectsInvalidGroupsWithoutHoldingSeats() throws Exception {
-        rejectedGroup("31,33", "NON_ADJACENT_SEATS");
-        rejectedGroup("31,42", "NON_ADJACENT_SEATS");
-        rejectedGroup("31,31", "DUPLICATE_SEATS");
+    void booksSeatsWithGapsAndDifferentRows() throws Exception {
+        api.perform(post("/api/reservations").contentType("application/json").content("""
+                {"userId":1,"screeningId":1,"seatIds":[31,33,42]}
+                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.seatIds").value(org.hamcrest.Matchers.containsInAnyOrder(31, 33, 42)))
+                .andExpect(jsonPath("$.totalAmount").value(1050));
+
+        assertThrows(BookingException.class, () -> book(2, 1L, 33L, 50L));
+        assertBookings(1, 3);
+    }
+
+    @Test
+    void rejectsDuplicatesWithoutHoldingSeats() throws Exception {
+        api.perform(post("/api/reservations").contentType("application/json").content("""
+                {"userId":1,"screeningId":1,"seatIds":[31,31]}
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("DUPLICATE_SEATS"));
 
         assertEquals(0, count("SELECT count(*) FROM reservations"));
         assertEquals(0, count("SELECT count(*) FROM reservation_items"));
         assertEquals(0, count("SELECT count(*) FROM screening_seats WHERE status <> 'AVAILABLE'"));
-        assertEquals(3, statistics.getStatistics().failedAttempts());
-    }
-
-    private void rejectedGroup(String seats, String reason) throws Exception {
-        api.perform(post("/api/reservations").contentType("application/json").content("""
-                {"userId":1,"screeningId":1,"seatIds":[%s]}
-                """.formatted(seats)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(reason));
+        assertEquals(1, statistics.getStatistics().failedAttempts());
     }
 
     @Test

@@ -22,7 +22,7 @@ class BookingValidatorTest {
     }
 
     @Test
-    void checksNumbersInsteadOfIds() {
+    void acceptsFreeSeatsRegardlessOfPosition() {
         var first = new Seat(10, 1, 1, "AVAILABLE", BigDecimal.TEN);
         var next = new Seat(23, 1, 2, "AVAILABLE", BigDecimal.TEN);
         var gap = new Seat(11, 1, 3, "AVAILABLE", BigDecimal.TEN);
@@ -30,8 +30,8 @@ class BookingValidatorTest {
         var unavailable = new Seat(13, 1, 2, "HELD", BigDecimal.TEN);
 
         validator.validateSeats(List.of(next, first), 2);
-        assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first, gap), 2));
-        assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first, otherRow), 2));
+        validator.validateSeats(List.of(first, gap), 2);
+        validator.validateSeats(List.of(first, otherRow), 2);
         assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first), 2));
         assertThrows(BookingException.class, () -> validator.validateSeats(List.of(first, unavailable), 2));
     }
