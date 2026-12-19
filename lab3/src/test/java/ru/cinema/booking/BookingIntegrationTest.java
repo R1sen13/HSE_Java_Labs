@@ -1,72 +1,53 @@
 package ru.cinema.booking;
 
-import java.time.Duration;
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.*;
+import javax.sql.DataSource;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.annotation.EnableTransactionManagement;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.web.servlet.MockMvc;
 import ru.cinema.booking.dto.CreateReservationRequest;
 import ru.cinema.booking.dto.ReservationResponse;
 import ru.cinema.booking.exception.BookingException;
-import ru.cinema.booking.repository.BookingRepository;
-import ru.cinema.booking.repository.StatisticsRepository;
 import ru.cinema.booking.scheduler.ReservationScheduler;
 import ru.cinema.booking.service.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SpringBootTest(properties = "booking.expiration-check-ms=3600000")
+@AutoConfigureMockMvc
 @Timeout(30)
 class BookingIntegrationTest {
-    @EnableTransactionManagement
-    static class Transactions {}
+    @TestConfiguration
+    static class Database {
+        @Bean
+        EmbeddedPostgres postgres() throws IOException {
+            return EmbeddedPostgres.start();
+        }
 
-    private EmbeddedPostgres postgres;
-    private AnnotationConfigApplicationContext context;
-    private JdbcTemplate db;
-    private BookingService booking;
-    private ReservationService reservations;
-    private ReservationScheduler scheduler;
-    private StatisticsService statistics;
-
-    @BeforeAll
-    void start() throws Exception {
-        postgres = EmbeddedPostgres.start();
-        var source = postgres.getPostgresDatabase();
-        db = new JdbcTemplate(source);
-        Flyway.configure()
-                .dataSource(source)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate();
-        var manager = new DataSourceTransactionManager(source);
-        var repository = new BookingRepository(JdbcClient.create(source));
-        statistics = new StatisticsService(new StatisticsRepository(JdbcClient.create(source)));
-        context = new AnnotationConfigApplicationContext();
-        context.register(Transactions.class, ReservationService.class);
-        context.registerBean(DataSourceTransactionManager.class, () -> manager);
-        context.registerBean(BookingRepository.class, () -> repository);
-        context.refresh();
-        reservations = context.getBean(ReservationService.class);
-        scheduler = new ReservationScheduler(repository, reservations);
-        var attempts = new BookingAttemptServiceImpl(JdbcClient.create(source));
-        booking = new BookingService(new BookingValidator(), repository, attempts,
-                new TransactionTemplate(manager), Duration.ofMinutes(5));
+        @Bean
+        DataSource dataSource(EmbeddedPostgres postgres) {
+            return postgres.getPostgresDatabase();
+        }
     }
 
-    @AfterAll
-    void close() throws Exception {
-        if (context != null) context.close();
-        if (postgres != null) postgres.close();
-    }
+    @Autowired JdbcTemplate db;
+    @Autowired BookingService booking;
+    @Autowired ReservationService reservations;
+    @Autowired ReservationScheduler scheduler;
+    @Autowired StatisticsService statistics;
+    @Autowired MockMvc api;
 
     @BeforeEach
     void reset() {
@@ -98,12 +79,51 @@ class BookingIntegrationTest {
     }
 
     @Test
-    void allowsSeatsWithGapsAndDifferentRows() {
-        var held = book(1, 31L, 33L, 42L);
+    void rejectsInvalidGroupsWithoutHoldingSeats() throws Exception {
+        rejectedGroup("31,33", "NON_ADJACENT_SEATS");
+        rejectedGroup("31,42", "NON_ADJACENT_SEATS");
+        rejectedGroup("31,31", "DUPLICATE_SEATS");
 
-        assertEquals(3, held.seatIds().size());
-        assertEquals(1050, held.totalAmount().intValueExact());
-        assertEquals(3, count("SELECT count(*) FROM screening_seats WHERE status='HELD'"));
+        assertEquals(0, count("SELECT count(*) FROM reservations"));
+        assertEquals(0, count("SELECT count(*) FROM reservation_items"));
+        assertEquals(0, count("SELECT count(*) FROM screening_seats WHERE status <> 'AVAILABLE'"));
+        assertEquals(3, statistics.getStatistics().failedAttempts());
+    }
+
+    private void rejectedGroup(String seats, String reason) throws Exception {
+        api.perform(post("/api/reservations").contentType("application/json").content("""
+                {"userId":1,"screeningId":1,"seatIds":[%s]}
+                """.formatted(seats)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(reason));
+    }
+
+    @Test
+    void catalogShowsSeparateSeatStates() throws Exception {
+        book(1, 1L);
+        api.perform(get("/api/users")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[2].username").exists());
+        api.perform(get("/api/movies")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].title").exists());
+        api.perform(get("/api/screenings?movieId=1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].movieId").value(1));
+        api.perform(get("/api/screenings/1/seats")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].seatId").value(1))
+                .andExpect(jsonPath("$[0].status").value("HELD"));
+        api.perform(get("/api/screenings/2/seats")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].seatId").value(1))
+                .andExpect(jsonPath("$[0].status").value("AVAILABLE"));
+    }
+
+    @Test
+    void databaseRejectsDuplicateSeatsAndWrongScreening() {
+        long id = book(1, 31L).reservationId();
+        assertThrows(DataIntegrityViolationException.class, () ->
+                db.update("INSERT INTO seats(hall_id, row_number, seat_number) VALUES (1, 1, 1)"));
+        assertThrows(DataIntegrityViolationException.class, () ->
+                db.update("INSERT INTO reservation_items(reservation_id, seat_id, price) VALUES (?, 31, 350)", id));
+        assertThrows(DataIntegrityViolationException.class, () ->
+                db.update("UPDATE screening_seats SET status='HELD', reservation_id=? WHERE screening_id=2 AND seat_id=31", id));
     }
 
     @Test

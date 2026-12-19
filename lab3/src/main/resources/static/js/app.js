@@ -1,6 +1,5 @@
 const state = {
-    page: 'user',
-    users: [],
+    page: 'seats',
     movies: [],
     screenings: [],
     seats: [],
@@ -14,7 +13,7 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
-const pages = ['user', 'seats', 'payment', 'stats'];
+const pages = ['seats', 'payment', 'stats'];
 
 async function requestJson(url, options = {}) {
     const response = await fetch(url, {
@@ -22,6 +21,7 @@ async function requestJson(url, options = {}) {
         ...options
     });
     const body = await response.json().catch(() => ({}));
+    if (response.status === 409 && url === '/api/reservations') await loadSeats();
     if (!response.ok) throw new Error(body.message || `Не удалось выполнить запрос (${response.status})`);
     return body;
 }
@@ -59,39 +59,7 @@ function setPage(page) {
     $('ticketsNav').classList.toggle('active', page !== 'stats');
     $('statsNav').classList.toggle('active', page === 'stats');
 
-    const currentIndex = pages.indexOf(page);
-    document.querySelectorAll('[data-step-label]').forEach(step => {
-        const index = pages.indexOf(step.dataset.stepLabel);
-        step.classList.toggle('active', index === currentIndex);
-        step.classList.toggle('done', index < currentIndex);
-    });
-}
-
-function renderUsers() {
-    const container = $('userCards');
-    container.replaceChildren();
-    state.users.forEach(user => {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = `user-card${state.selectedUserId === user.id ? ' selected' : ''}`;
-        const avatar = document.createElement('span');
-        avatar.className = 'user-avatar';
-        avatar.textContent = shortName(user.username).charAt(0);
-        const name = document.createElement('span');
-        name.className = 'user-name';
-        name.textContent = shortName(user.username);
-        const caption = document.createElement('span');
-        caption.className = 'user-caption';
-        caption.textContent = 'Гость кинотеатра';
-        card.append(avatar, name, caption);
-        card.addEventListener('click', () => {
-            state.selectedUserId = user.id;
-            $('currentUser').textContent = shortName(user.username);
-            $('userContinue').disabled = false;
-            renderUsers();
-        });
-        container.append(card);
-    });
+    $('user').disabled = state.reservation?.status === 'HELD';
 }
 
 function renderMovies() {
@@ -101,16 +69,17 @@ function renderMovies() {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `movie-card${state.selectedMovieId === movie.id ? ' selected' : ''}`;
-        const poster = document.createElement('span');
-        poster.className = 'movie-poster';
-        poster.textContent = shortName(movie.title).charAt(0);
+        card.setAttribute('aria-pressed', state.selectedMovieId === movie.id);
+        const poster = document.createElement('img');
+        poster.alt = '';
+        poster.src = '/posters/' + movie.id + '.jpg';
         const details = document.createElement('span');
         const title = document.createElement('span');
         title.className = 'movie-title';
         title.textContent = movie.title;
         const meta = document.createElement('span');
         meta.className = 'movie-meta';
-        meta.textContent = `${movie.duration} минут`;
+        meta.textContent = `${movie.duration} мин`;
         details.append(title, meta);
         card.append(poster, details);
         card.addEventListener('click', () => safely(() => selectMovie(movie.id)));
@@ -146,7 +115,7 @@ function renderSeatMap(containerId, interactive) {
         if (lastRow !== seat.rowNumber) {
             const rowLabel = document.createElement('div');
             rowLabel.className = 'seat-row-label';
-            rowLabel.textContent = `Ряд ${seat.rowNumber}`;
+            rowLabel.textContent = seat.rowNumber;
             map.append(rowLabel);
             lastRow = seat.rowNumber;
         }
@@ -178,15 +147,20 @@ function updateOrder() {
     const seatLabels = selected.map(seat => `ряд ${seat.rowNumber}, место ${seat.seatNumber}`);
 
     $('orderMovie').textContent = movie ? movie.title : 'Фильм не выбран';
-    $('orderScreening').textContent = formatScreening(screening);
-    $('selectionInfo').textContent = seatLabels.length ? seatLabels.join(' · ') : '—';
+    $('selectionInfo').textContent = seatLabels.length ? seatLabels.join(' · ') : 'Выберите места подряд в одном ряду';
     $('selectionTotal').textContent = money(total);
-    $('reserveButton').disabled = selected.length === 0 || !screening || !state.selectedUserId;
+    const adjacent = selected.every((seat, index) =>
+        seat.rowNumber === selected[0].rowNumber && seat.seatNumber === selected[0].seatNumber + index);
+    if (!state.selectedUserId) $('selectionInfo').textContent = 'Выберите имя в поле «Кто бронирует»';
+    if (!adjacent) $('selectionInfo').textContent = 'Выберите места подряд в одном ряду';
+    $('reserveButton').disabled = !adjacent || selected.length === 0 || !screening || !state.selectedUserId;
 }
 
 async function loadUsers() {
-    state.users = await requestJson('/api/users');
-    renderUsers();
+    const users = await requestJson('/api/users');
+    for (const user of users) {
+        $('user').add(new Option(shortName(user.username), user.id));
+    }
 }
 
 async function loadCatalog() {
@@ -204,7 +178,9 @@ async function selectMovie(movieId) {
     state.selectedScreeningId = null;
     state.selectedSeatIds.clear();
     renderMovies();
-    state.screenings = await requestJson(`/api/screenings?movieId=${state.selectedMovieId}`);
+    const screenings = await requestJson(`/api/screenings?movieId=${movieId}`);
+    if (movieId !== state.selectedMovieId) return;
+    state.screenings = screenings;
     renderScreenings();
     if (state.screenings.length) await selectScreening(state.selectedScreeningId || state.screenings[0].id);
 }
@@ -218,11 +194,12 @@ async function selectScreening(screeningId) {
 
 async function loadSeats() {
     if (!state.selectedScreeningId) return;
-    state.seats = await requestJson(`/api/screenings/${state.selectedScreeningId}/seats`);
+    const id = state.selectedScreeningId;
+    const seats = await requestJson(`/api/screenings/${id}/seats`);
+    if (id !== state.selectedScreeningId) return;
+    state.seats = seats;
     const availableIds = new Set(state.seats.filter(seat => seat.status === 'AVAILABLE').map(seat => seat.seatId));
     state.selectedSeatIds = new Set([...state.selectedSeatIds].filter(id => availableIds.has(id)));
-    const screening = state.screenings.find(item => item.id === state.selectedScreeningId);
-    $('screeningInfo').textContent = screening ? `Зал ${screening.hallId} · ${new Date(screening.startTime).toLocaleDateString('ru-RU')}` : '';
     renderSeatMap('seatMap', true);
     updateOrder();
     if (state.page === 'stats') renderStatsHall();
@@ -254,11 +231,13 @@ function renderPayment() {
         const seat = state.seats.find(item => item.seatId === seatId);
         return seat ? `ряд ${seat.rowNumber}, место ${seat.seatNumber}` : `место ${seatId}`;
     });
+    $('reservationNumber').textContent = reservation.reservationId;
     $('paymentMovie').textContent = movie ? movie.title : 'Билеты в кино';
     $('paymentDetails').textContent = formatScreening(screening);
     $('paymentSeats').textContent = seatLabels.join(' · ');
     $('paymentTotal').textContent = money(reservation.totalAmount);
     const active = reservation.status === 'HELD';
+    $('user').disabled = active;
     $('payButton').disabled = !active;
     $('cancelButton').disabled = !active;
     startTimer(reservation.expiresAt, active, reservation.status);
@@ -322,21 +301,18 @@ const FAILURE_REASON_LABELS = Object.freeze({
     RESERVATION_FORBIDDEN: 'бронь принадлежит другому пользователю',
     RESERVATION_EXPIRED: 'время бронирования истекло',
     INVALID_RESERVATION_STATUS: 'бронь уже завершена или изменилась',
-    NON_ADJACENT_SEATS: 'выбранные места нельзя было забронировать вместе'
+    NON_ADJACENT_SEATS: 'места не идут подряд в одном ряду'
 });
 
 function translatedReason(reason) {
     return FAILURE_REASON_LABELS[reason] || 'не удалось оформить бронирование';
 }
 
-function statCard(label, value, wide = false) {
-    const card = document.createElement('div');
-    card.className = `stat${wide ? ' stat-wide' : ''}`;
-    card.append(document.createTextNode(label));
-    const valueElement = document.createElement('strong');
-    valueElement.textContent = value;
-    card.append(valueElement);
-    return card;
+function statRow(label, value) {
+    const row = document.createElement('tr');
+    row.insertCell().textContent = label;
+    row.insertCell().textContent = value;
+    return row;
 }
 
 async function loadStatistics() {
@@ -346,20 +322,20 @@ async function loadStatistics() {
         .join(', ') || 'нет';
     const container = $('statistics');
     container.replaceChildren(
-        statCard('Всего оформлений', stats.totalAttempts),
-        statCard('Успешно', stats.successfulAttempts),
-        statCard('Не удалось', stats.failedAttempts),
-        statCard('Доля успеха', `${Number(stats.successRate).toFixed(1)}%`),
-        statCard('Сейчас забронировано', stats.heldSeats),
-        statCard('Продано', stats.soldSeats),
-        statCard('Время истекло', stats.expiredReservations),
-        statCard('Почему не удалось', reasons, true)
+        statRow('Всего попыток', stats.totalAttempts),
+        statRow('Успешно', stats.successfulAttempts),
+        statRow('Не удалось', stats.failedAttempts),
+        statRow('Доля успеха', `${Number(stats.successRate).toFixed(1)}%`),
+        statRow('Сейчас забронировано', stats.heldSeats),
+        statRow('Продано', stats.soldSeats),
+        statRow('Время истекло', stats.expiredReservations),
+        statRow('Почему не удалось', reasons)
     );
 }
 
 function renderStatsHall() {
     const screening = state.screenings.find(item => item.id === state.selectedScreeningId);
-    $('statsHallTitle').textContent = screening ? `Зал ${screening.hallId} · ${formatScreening(screening)}` : 'Все места';
+    $('statsHallTitle').textContent = screening ? `${$('orderMovie').textContent} · ${formatScreening(screening)}` : 'Все места';
     renderSeatMap('statsSeatMap', false);
 }
 
@@ -381,22 +357,20 @@ function startPolling() {
     }), 4000);
 }
 
-$('userContinue').addEventListener('click', () => safely(async () => {
-    setPage('seats');
-    await loadCatalog();
-}));
-$('backToUser').addEventListener('click', () => setPage('user'));
+$('user').onchange = () => {
+    state.selectedUserId = Number($('user').value);
+    updateOrder();
+};
 $('reserveButton').addEventListener('click', () => safely(createReservation));
 $('payButton').addEventListener('click', () => safely(confirmPayment));
 $('cancelButton').addEventListener('click', () => safely(cancelReservation));
 $('statsNav').addEventListener('click', () => safely(showStatistics));
-$('refreshStats').addEventListener('click', () => safely(showStatistics));
-$('ticketsNav').addEventListener('click', () => setPage(state.selectedUserId ? 'seats' : 'user'));
-$('brandButton').addEventListener('click', () => setPage('user'));
-$('newBookingButton').addEventListener('click', () => setPage(state.selectedUserId ? 'seats' : 'user'));
+$('ticketsNav').onclick = () => {
+    setPage(state.reservation?.status === 'HELD' ? 'payment' : 'seats');
+};
 
 safely(async () => {
     await loadUsers();
-    setPage('user');
+    await loadCatalog();
     startPolling();
 });
