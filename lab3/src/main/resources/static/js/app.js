@@ -249,9 +249,13 @@ function renderPayment() {
     if (!reservation) return;
     const movie = state.movies.find(item => item.id === state.selectedMovieId);
     const screening = state.screenings.find(item => item.id === state.selectedScreeningId);
+    const seatLabels = reservation.seatIds.map(seatId => {
+        const seat = state.seats.find(item => item.seatId === seatId);
+        return seat ? `ряд ${seat.rowNumber}, место ${seat.seatNumber}` : `место ${seatId}`;
+    });
     $('paymentMovie').textContent = movie ? movie.title : 'Билеты в кино';
     $('paymentDetails').textContent = formatScreening(screening);
-    $('paymentSeats').textContent = reservation.seatIds.join(', ');
+    $('paymentSeats').textContent = seatLabels.join(' · ');
     $('paymentTotal').textContent = money(reservation.totalAmount);
     const active = reservation.status === 'HELD';
     $('payButton').disabled = !active;
