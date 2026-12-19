@@ -10,17 +10,20 @@
 <body>
 <header>
     <strong>Кинотеатр</strong>
-    <button id="ticketsNav" class="active">Билеты</button>
-    <button id="statsNav">Статистика</button>
-    <label class="booker">Кто бронирует
-        <select id="user" required>
-            <option value="" disabled selected>Выберите имя</option>
-        </select>
-    </label>
+    <button id="ticketsNav" hidden>Билеты</button>
+    <button id="statsNav" hidden>Статистика</button>
 </header>
 <main>
     <p id="message" role="status" hidden></p>
-    <section id="seatsPage">
+    <section id="userPage">
+        <h1 id="userTitle">Кто будет бронировать?</h1>
+        <div id="users" role="group" aria-labelledby="userTitle"></div>
+    </section>
+    <section id="seatsPage" hidden>
+        <div class="booker">
+            <span>Бронирует <strong id="currentUser"></strong></span>
+            <button id="changeUser">Сменить</button>
+        </div>
         <h1>Фильмы</h1>
         <div id="movieCards"></div>
         <div class="booking">
@@ -49,6 +52,7 @@
     <section id="paymentPage" hidden>
         <h1>Бронь № <span id="reservationNumber"></span></h1>
         <h2 id="paymentMovie"></h2>
+        <p>Бронирует <strong id="paymentUser"></strong></p>
         <p id="paymentDetails"></p>
         <p id="paymentSeats"></p>
         <div class="order">

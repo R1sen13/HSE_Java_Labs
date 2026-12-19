@@ -1,9 +1,10 @@
 const state = {
-    page: 'seats',
+    page: 'user',
     movies: [],
     screenings: [],
     seats: [],
-    selectedUserId: null,
+    user: null,
+    submitting: false,
     selectedMovieId: null,
     selectedScreeningId: null,
     selectedSeatIds: new Set(),
@@ -13,7 +14,7 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
-const pages = ['seats', 'payment', 'stats'];
+const pages = ['user', 'seats', 'payment', 'stats'];
 
 async function requestJson(url, options = {}) {
     const response = await fetch(url, {
@@ -43,10 +44,6 @@ function money(value) {
     return `${Number(value || 0).toLocaleString('ru-RU')} ₽`;
 }
 
-function shortName(username) {
-    return String(username || '').replace(/^./, letter => letter.toUpperCase());
-}
-
 function formatScreening(screening) {
     if (!screening) return 'Выберите сеанс';
     const date = new Date(screening.startTime);
@@ -55,11 +52,12 @@ function formatScreening(screening) {
 
 function setPage(page) {
     state.page = page;
+    $('ticketsNav').hidden = page === 'user';
+    $('statsNav').hidden = page === 'user';
     pages.forEach(name => { $(`${name}Page`).hidden = name !== page; });
     $('ticketsNav').classList.toggle('active', page !== 'stats');
     $('statsNav').classList.toggle('active', page === 'stats');
 
-    $('user').disabled = state.reservation?.status === 'HELD';
 }
 
 function renderMovies() {
@@ -128,7 +126,7 @@ function renderSeatMap(containerId, interactive) {
         button.type = 'button';
         button.className = `seat ${seat.status.toLowerCase()}${selected ? ' selected' : ''}`;
         button.textContent = seat.seatNumber;
-        button.title = `Ряд ${seat.rowNumber}, место ${seat.seatNumber} · ${money(seat.price)}`;
+        button.title = `Ряд ${seat.rowNumber}, место ${seat.seatNumber} за ${money(seat.price)}`;
         button.disabled = interactive ? seat.status !== 'AVAILABLE' : true;
         if (interactive) {
             button.addEventListener('click', () => {
@@ -150,16 +148,32 @@ function updateOrder() {
     const seatLabels = selected.map(seat => `ряд ${seat.rowNumber}, место ${seat.seatNumber}`);
 
     $('orderMovie').textContent = movie ? movie.title : 'Фильм не выбран';
-    $('selectionInfo').textContent = seatLabels.length ? seatLabels.join(' · ') : 'Выберите места';
     $('selectionTotal').textContent = money(total);
-    if (!state.selectedUserId) $('selectionInfo').textContent = 'Выберите имя в поле «Кто бронирует»';
-    $('reserveButton').disabled = selected.length === 0 || !screening || !state.selectedUserId;
+    const info = selected.length ? seatLabels.join('; ') : 'Выберите места';
+    $('selectionInfo').textContent = state.user ? state.user.username + ', ' + info : 'Выберите, кто бронирует';
+    $('reserveButton').disabled = state.submitting || !selected.length || !screening || !state.user;
 }
 
 async function loadUsers() {
     const users = await requestJson('/api/users');
-    for (const user of users) {
-        $('user').add(new Option(shortName(user.username), user.id));
+    for (const user of users.sort((a, b) => a.id - b.id)) {
+        const button = document.createElement('button');
+        button.textContent = user.username;
+        button.setAttribute('aria-pressed', 'false');
+        button.onclick = () => {
+            if (state.submitting) return;
+            if (state.user !== user) state.selectedSeatIds.clear();
+            state.user = user;
+            $('currentUser').textContent = user.username;
+            for (const item of $('users').children) {
+                item.setAttribute('aria-pressed', item === button);
+            }
+            setPage('seats');
+            renderSeatMap('seatMap', true);
+            updateOrder();
+            safely(loadSeats);
+        };
+        $('users').append(button);
     }
 }
 
@@ -175,6 +189,7 @@ async function loadCatalog() {
 }
 
 async function selectMovie(movieId) {
+    if (state.submitting) return;
     state.selectedMovieId = Number(movieId);
     state.selectedScreeningId = null;
     state.selectedSeatIds.clear();
@@ -187,7 +202,11 @@ async function selectMovie(movieId) {
 }
 
 async function selectScreening(screeningId) {
+    if (state.submitting) return;
     state.selectedScreeningId = Number(screeningId);
+    state.seats = [];
+    $('seatMap').replaceChildren();
+    updateOrder();
     state.selectedSeatIds.clear();
     renderScreenings();
     await loadSeats();
@@ -207,10 +226,21 @@ async function loadSeats() {
 }
 
 async function createReservation() {
+    state.submitting = true;
+    $('reserveButton').disabled = true;
+    try {
+        await reserveSeats();
+    } finally {
+        state.submitting = false;
+        updateOrder();
+    }
+}
+
+async function reserveSeats() {
     const reservation = await requestJson('/api/reservations', {
         method: 'POST',
         body: JSON.stringify({
-            userId: Number(state.selectedUserId),
+            userId: state.user.id,
             screeningId: Number(state.selectedScreeningId),
             seatIds: [...state.selectedSeatIds].sort((a, b) => a - b)
         })
@@ -235,10 +265,10 @@ function renderPayment() {
     $('reservationNumber').textContent = reservation.reservationId;
     $('paymentMovie').textContent = movie ? movie.title : 'Билеты в кино';
     $('paymentDetails').textContent = formatScreening(screening);
-    $('paymentSeats').textContent = seatLabels.join(' · ');
+    $('paymentSeats').textContent = seatLabels.join('; ');
     $('paymentTotal').textContent = money(reservation.totalAmount);
     const active = reservation.status === 'HELD';
-    $('user').disabled = active;
+    $('paymentUser').textContent = state.user.username;
     $('payButton').disabled = !active;
     $('cancelButton').disabled = !active;
     startTimer(reservation.expiresAt, active, reservation.status);
@@ -267,7 +297,7 @@ function startTimer(expiresAt, active, status) {
 async function refreshReservation() {
     if (!state.reservation || state.reservation.status !== 'HELD') return;
     state.reservation = await requestJson(`/api/reservations/${state.reservation.reservationId}`, {
-        headers: { 'X-User-Id': String(state.selectedUserId) }
+        headers: { 'X-User-Id': String(state.user.id) }
     });
     renderPayment();
     await loadSeats();
@@ -276,7 +306,7 @@ async function refreshReservation() {
 async function confirmPayment() {
     state.reservation = await requestJson(`/api/reservations/${state.reservation.reservationId}/confirm-payment`, {
         method: 'POST',
-        headers: { 'X-User-Id': String(state.selectedUserId) }
+        headers: { 'X-User-Id': String(state.user.id) }
     });
     renderPayment();
     await showStatistics();
@@ -286,7 +316,7 @@ async function confirmPayment() {
 async function cancelReservation() {
     state.reservation = await requestJson(`/api/reservations/${state.reservation.reservationId}/cancel`, {
         method: 'POST',
-        headers: { 'X-User-Id': String(state.selectedUserId) }
+        headers: { 'X-User-Id': String(state.user.id) }
     });
     renderPayment();
     await showStatistics();
@@ -319,7 +349,7 @@ function statRow(label, value) {
 async function loadStatistics() {
     const stats = await requestJson('/api/statistics');
     const reasons = Object.entries(stats.failureReasons || {})
-        .map(([reason, count]) => `${translatedReason(reason)} — ${count}`)
+        .map(([reason, count]) => `${translatedReason(reason)} (${count})`)
         .join(', ') || 'нет';
     const container = $('statistics');
     container.replaceChildren(
@@ -336,7 +366,7 @@ async function loadStatistics() {
 
 function renderStatsHall() {
     const screening = state.screenings.find(item => item.id === state.selectedScreeningId);
-    $('statsHallTitle').textContent = screening ? `${$('orderMovie').textContent} · ${formatScreening(screening)}` : 'Все места';
+    $('statsHallTitle').textContent = screening ? `${$('orderMovie').textContent}, ${formatScreening(screening)}` : 'Все места';
     renderSeatMap('statsSeatMap', false);
 }
 
@@ -358,9 +388,8 @@ function startPolling() {
     }), 4000);
 }
 
-$('user').onchange = () => {
-    state.selectedUserId = Number($('user').value);
-    updateOrder();
+$('changeUser').onclick = () => {
+    if (!state.submitting) setPage('user');
 };
 $('reserveButton').addEventListener('click', () => safely(createReservation));
 $('payButton').addEventListener('click', () => safely(confirmPayment));
