@@ -5,5 +5,6 @@ public record ScreeningResponse(
     Long id, 
     Long movieId, 
     Long hallId, 
-    Instant startTime
+    Instant startTime,
+    String format
 ) {}

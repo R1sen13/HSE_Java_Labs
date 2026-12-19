@@ -182,10 +182,23 @@ class BookingIntegrationTest {
     }
 
     @Test
+    void formatsHaveIndependentSeats() throws Exception {
+        api.perform(get("/api/screenings?movieId=3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].format", org.hamcrest.Matchers.hasItems("2D", "3D", "IMAX", "Dolby Atmos")));
+
+        long screening = db.queryForObject("SELECT id FROM screenings WHERE movie_id=3 AND format='IMAX'", Long.class);
+        long seat = db.queryForObject("SELECT min(seat_id) FROM screening_seats WHERE screening_id=?", Long.class, screening);
+        assertThrows(BookingException.class, () -> book(1, seat));
+        booking.createReservation(new CreateReservationRequest(1L, screening, List.of(seat)));
+        assertEquals(1, count("SELECT count(*) FROM screening_seats WHERE status='HELD'"));
+    }
+
+    @Test
     void expandedCatalogHasMoviesAndSeveralDates() {
-        assertEquals(6, count("SELECT count(*) FROM movies"));
-        assertEquals(10, count("SELECT count(*) FROM screenings"));
-        assertEquals(500, count("SELECT count(*) FROM screening_seats"));
+        assertEquals(7, count("SELECT count(*) FROM movies"));
+        assertEquals(20, count("SELECT count(*) FROM screenings"));
+        assertEquals(1000, count("SELECT count(*) FROM screening_seats"));
     }
 
     @Test

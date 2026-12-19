@@ -198,8 +198,9 @@ components:
         id: {type: integer, format: int64}
         movieId: {type: integer, format: int64}
         hallId: {type: integer, format: int64}
+        format: {type: string, example: IMAX}
         startTime: {type: string, format: date-time}
-      required: [id, movieId, hallId, startTime]
+      required: [id, movieId, hallId, startTime, format]
     Seat:
       type: object
       properties:

@@ -50,7 +50,7 @@ function shortName(username) {
 function formatScreening(screening) {
     if (!screening) return 'Выберите сеанс';
     const date = new Date(screening.startTime);
-    return `${date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} · Зал ${screening.hallId}`;
+    return `${date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}, ${screening.format}, зал ${screening.hallId}`;
 }
 
 function setPage(page) {
@@ -98,10 +98,13 @@ function renderScreenings() {
         const time = document.createElement('span');
         time.className = 'screening-time';
         time.textContent = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        const format = document.createElement('span');
+        format.className = 'screening-format';
+        format.textContent = screening.format;
         const room = document.createElement('span');
         room.className = 'screening-room';
-        room.textContent = `${date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} · Зал ${screening.hallId}`;
-        card.append(time, room);
+        room.textContent = `${date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}, зал ${screening.hallId}`;
+        card.append(time, format, room);
         card.addEventListener('click', () => safely(() => selectScreening(screening.id)));
         container.append(card);
     });
@@ -166,6 +169,7 @@ async function loadCatalog() {
         return;
     }
     state.movies = await requestJson('/api/movies');
+    state.movies.sort((a, b) => a.id - b.id);
     renderMovies();
     if (state.movies.length) await selectMovie(state.selectedMovieId || state.movies[0].id);
 }

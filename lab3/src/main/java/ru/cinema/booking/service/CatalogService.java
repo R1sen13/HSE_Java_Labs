@@ -38,7 +38,7 @@ public class CatalogService {
                 ? screenings.findAll().stream().sorted(Comparator.comparing(Screening::getStartTime)).toList()
                 : screenings.findAllByMovieIdOrderByStartTimeAsc(movieId);
         return found.stream().map(s -> new ScreeningResponse(
-                s.getId(), s.getMovieId(), s.getHallId(), s.getStartTime())).toList();
+                s.getId(), s.getMovieId(), s.getHallId(), s.getStartTime(), s.getFormat())).toList();
     }
 
     public List<SeatResponse> getSeats(long screeningId) {

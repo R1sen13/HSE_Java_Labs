@@ -29,9 +29,9 @@ h2 { font-size: 20px; margin: 0; }
 p, .movie-meta { color: #666; }
 #message { padding: 10px; background: #edf6ed; color: #25432b; }
 #message.error { color: #982723; background: #fff1ed; }
-#movieCards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+#movieCards { display: grid; grid-template-columns: repeat(7, 1fr); gap: 16px; }
 .movie-card { text-align: left; align-self: start; }
-.movie-card img { width: 100%; aspect-ratio: 2/3; display: block; margin-bottom: 10px; }
+.movie-card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; margin-bottom: 10px; }
 .movie-card:hover img { opacity: .88; }
 .movie-card.selected img { outline: 2px solid; outline-offset: 3px; }
 .movie-title { font-weight: bold; font-size: 14px; }
@@ -44,14 +44,14 @@ p, .movie-meta { color: #666; }
     margin-top: 24px;
     padding: 24px 0;
 }
-#screeningCards { display: grid; gap: 8px; max-width: 290px; }
+#screeningCards { display: grid; gap: 8px; max-width: 330px; }
 .screening-card, .order button {
     border: 1px solid #ddd;
     padding: 10px 15px;
     border-radius: 5px;
 }
 .screening-card { display: flex; align-items: center; justify-content: space-between; }
-.screening-room { font-size: 13px; }
+.screening-room, .screening-format { font-size: 13px; }
 .screening-time { font-weight: bold; }
 .screening-card.selected, .primary { color: white; background: #222; border-color: #222; }
 .primary:disabled { background: #eee; color: #777; }
