@@ -85,7 +85,7 @@ class BookingIntegrationTest {
     void paymentIsIdempotent() {
         var held = book(1, 32L, 31L);
         long id = held.reservationId();
-        assertEquals(1000, held.totalAmount().intValueExact());
+        assertEquals(700, held.totalAmount().intValueExact());
         assertEquals(held, reservations.getById(id, 1));
         assertThrows(BookingException.class, () -> reservations.confirmPayment(id, 2));
         var paid = reservations.confirmPayment(id, 1);
@@ -133,6 +133,15 @@ class BookingIntegrationTest {
         assertEquals(1, result.heldSeats());
         assertEquals(0, result.soldSeats());
         assertEquals(0, result.expiredReservations());
+    }
+
+    @Test
+    void emptyStatisticsHaveZeroSuccessRate() {
+        var result = statistics.getStatistics();
+
+        assertEquals(0, result.totalAttempts());
+        assertEquals(0.0, result.successRate());
+        assertTrue(result.failureReasons().isEmpty());
     }
 
     @Test

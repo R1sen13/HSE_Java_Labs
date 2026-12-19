@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cinema Booking</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<main class="container">
+    <header class="page-header">
+        <div>
+            <p class="eyebrow">Cinema Booking</p>
+            <h1>Бронирование билетов</h1>
+            <p class="muted">Выберите сеанс и соседние места. Схема зала обновляется автоматически.</p>
+        </div>
+        <button id="refreshStats" class="secondary-button">Обновить статистику</button>
+    </header>
+
+    <section class="card controls-card">
+        <label>
+            Пользователь
+            <select id="userSelect"></select>
+        </label>
+        <label>
+            Фильм
+            <select id="movieSelect"></select>
+        </label>
+        <label>
+            Сеанс
+            <select id="screeningSelect"></select>
+        </label>
+    </section>
+
+    <section class="card">
+        <div class="section-heading">
+            <div>
+                <h2>Схема зала</h2>
+                <p id="screeningInfo" class="muted">Выберите сеанс</p>
+            </div>
+            <span class="polling-indicator">Обновление каждые 4 сек.</span>
+        </div>
+        <div class="legend">
+            <span><i class="legend-color available"></i>Свободно</span>
+            <span><i class="legend-color held"></i>Удерживается</span>
+            <span><i class="legend-color sold"></i>Продано</span>
+            <span><i class="legend-color selected"></i>Выбрано</span>
+        </div>
+        <div id="seatMap" class="seat-map"></div>
+        <div class="selection-bar">
+            <span id="selectionInfo">Места не выбраны</span>
+            <button id="reserveButton" class="primary-button" disabled>Забронировать</button>
+        </div>
+    </section>
+
+    <section id="reservationCard" class="card" hidden>
+        <div class="section-heading">
+            <div>
+                <h2>Текущая бронь</h2>
+                <p id="reservationInfo" class="muted"></p>
+            </div>
+            <span id="timer" class="timer"></span>
+        </div>
+        <div class="reservation-actions">
+            <button id="payButton" class="primary-button">Подтвердить оплату</button>
+            <button id="cancelButton" class="danger-button">Отменить бронь</button>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="section-heading">
+            <div>
+                <h2>Статистика</h2>
+                <p class="muted">Данные берутся из сохранённых попыток бронирования.</p>
+            </div>
+        </div>
+        <div id="statistics" class="statistics-grid"></div>
+    </section>
+
+    <div id="message" class="message" role="alert" hidden></div>
+</main>
+<script src="/js/app.js"></script>
+</body>
+</html>
