@@ -3,7 +3,6 @@ package ru.cinema.booking;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.*;
@@ -34,8 +33,6 @@ class BookingIntegrationTest {
     private BookingService booking;
     private ReservationService reservations;
     private ReservationScheduler scheduler;
-    private final AtomicInteger successes = new AtomicInteger();
-    private final AtomicInteger failures = new AtomicInteger();
 
     @BeforeAll
     void start() throws Exception {
@@ -52,6 +49,14 @@ class BookingIntegrationTest {
                     status text, created_at timestamptz, expires_at timestamptz, paid_at timestamptz);
                 CREATE TABLE reservation_items(reservation_id bigint, seat_id bigint, price numeric,
                     UNIQUE(reservation_id, seat_id));
+                CREATE TABLE booking_attempts(
+                    id bigserial PRIMARY KEY,
+                    user_id bigint,
+                    screening_id bigint,
+                    result text NOT NULL,
+                    failure_reason text,
+                    created_at timestamptz NOT NULL DEFAULT now()
+                );
                 INSERT INTO users VALUES (1),(2);
                 INSERT INTO screenings VALUES (10);
                 INSERT INTO seats VALUES (31,1,1),(32,1,2),(33,1,3),(34,2,1);
@@ -65,15 +70,7 @@ class BookingIntegrationTest {
         context.refresh();
         reservations = context.getBean(ReservationService.class);
         scheduler = new ReservationScheduler(repository, reservations);
-        var attempts = new BookingAttemptService() {
-            public void recordSuccess(Long user, Long screening) {
-                successes.incrementAndGet();
-            }
-
-            public void recordFailure(Long user, Long screening, String reason) {
-                failures.incrementAndGet();
-            }
-        };
+        var attempts = new BookingAttemptServiceImpl(JdbcClient.create(source));
         booking = new BookingService(new BookingValidator(), repository, attempts,
                 new TransactionTemplate(manager), Duration.ofMinutes(5));
     }
@@ -87,11 +84,9 @@ class BookingIntegrationTest {
     @BeforeEach
     void reset() {
         db.execute("""
-                TRUNCATE reservations, reservation_items, screening_seats;
+                TRUNCATE booking_attempts, reservations, reservation_items, screening_seats;
                 INSERT INTO screening_seats SELECT 10, id, 'AVAILABLE', 500, NULL FROM seats;
                 """);
-        successes.set(0);
-        failures.set(0);
     }
 
     private ReservationResponse book(long user, Long... seats) {
@@ -110,7 +105,7 @@ class BookingIntegrationTest {
         assertEquals(paid, reservations.confirmPayment(id, 1));
         assertThrows(BookingException.class, () -> reservations.cancel(id, 1));
         assertEquals(2, count("SELECT count(*) FROM screening_seats WHERE status='SOLD'"));
-        assertEquals(1, successes.get());
+        assertEquals(1, count("SELECT count(*) FROM booking_attempts WHERE result='SUCCESS'"));
     }
 
     @Test
@@ -121,8 +116,8 @@ class BookingIntegrationTest {
         book(2, 32L);
         assertEquals("CANCELLED", reservations.cancel(id, 1).status());
         book(2, 31L);
-        assertEquals(1, failures.get());
-        assertEquals(3, successes.get());
+        assertEquals(1, count("SELECT count(*) FROM booking_attempts WHERE result='FAILED'"));
+        assertEquals(3, count("SELECT count(*) FROM booking_attempts WHERE result='SUCCESS'"));
     }
 
     @Test
@@ -167,8 +162,8 @@ class BookingIntegrationTest {
     }
 
     private void assertBookings(int bookings, int seats) {
-        assertEquals(bookings, successes.get());
-        assertEquals(2 - bookings, failures.get());
+        assertEquals(bookings, count("SELECT count(*) FROM booking_attempts WHERE result='SUCCESS'"));
+        assertEquals(2 - bookings, count("SELECT count(*) FROM booking_attempts WHERE result='FAILED'"));
         assertEquals(bookings, count("SELECT count(*) FROM reservations"));
         assertEquals(seats, count("SELECT count(*) FROM reservation_items"));
         assertEquals(seats, count("SELECT count(*) FROM screening_seats WHERE status='HELD'"));

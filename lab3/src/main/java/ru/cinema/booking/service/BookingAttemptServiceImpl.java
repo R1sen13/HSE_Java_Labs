@@ -22,11 +22,11 @@ public class BookingAttemptServiceImpl implements BookingAttemptService {
                 INSERT INTO booking_attempts (
                     user_id,
                     screening_id,
-                    successful,
-                    reason,
+                    result,
+                    failure_reason,
                     created_at
                 )
-                VALUES (?, ?, TRUE, NULL, ?)
+                VALUES (?, ?, 'SUCCESS', NULL, ?)
                 """)
                 .params(userId, screeningId, Instant.now())
                 .update();
@@ -39,14 +39,14 @@ public class BookingAttemptServiceImpl implements BookingAttemptService {
                 INSERT INTO booking_attempts (
                     user_id,
                     screening_id,
-                    successful,
-                    reason,
+                    result,
+                    failure_reason,
                     created_at
                 )
                 VALUES (
                     CASE WHEN EXISTS (SELECT 1 FROM users WHERE id = ?) THEN ? ELSE NULL END,
                     CASE WHEN EXISTS (SELECT 1 FROM screenings WHERE id = ?) THEN ? ELSE NULL END,
-                    FALSE,
+                    'FAILED',
                     ?,
                     ?
                 )
