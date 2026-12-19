@@ -313,12 +313,20 @@ async function cancelReservation() {
     showMessage('Бронь отменена, места снова свободны.');
 }
 
+const FAILURE_REASON_LABELS = Object.freeze({
+    INVALID_REQUEST: 'не заполнены данные бронирования',
+    INVALID_SEATS: 'выбраны некорректные места',
+    DUPLICATE_SEATS: 'одно место выбрано повторно',
+    SEAT_UNAVAILABLE: 'место уже занято',
+    NOT_FOUND: 'сеанс или пользователь не найдены',
+    RESERVATION_FORBIDDEN: 'бронь принадлежит другому пользователю',
+    RESERVATION_EXPIRED: 'время бронирования истекло',
+    INVALID_RESERVATION_STATUS: 'бронь уже завершена или изменилась',
+    NON_ADJACENT_SEATS: 'выбранные места нельзя было забронировать вместе'
+});
+
 function translatedReason(reason) {
-    return ({
-        SEAT_UNAVAILABLE: 'место уже занято',
-        INVALID_SEATS: 'некорректный выбор мест',
-        RESERVATION_EXPIRED: 'время брони истекло'
-    })[reason] || 'другая причина';
+    return FAILURE_REASON_LABELS[reason] || 'не удалось оформить бронирование';
 }
 
 function statCard(label, value, wide = false) {
@@ -334,7 +342,7 @@ function statCard(label, value, wide = false) {
 async function loadStatistics() {
     const stats = await requestJson('/api/statistics');
     const reasons = Object.entries(stats.failureReasons || {})
-        .map(([reason, count]) => `${translatedReason(reason)}: ${count}`)
+        .map(([reason, count]) => `${translatedReason(reason)} — ${count}`)
         .join(', ') || 'нет';
     const container = $('statistics');
     container.replaceChildren(
