@@ -5,7 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
+import java.sql.Timestamp;
 
 @Service
 public class BookingAttemptServiceImpl implements BookingAttemptService {
@@ -28,7 +28,7 @@ public class BookingAttemptServiceImpl implements BookingAttemptService {
                 )
                 VALUES (?, ?, 'SUCCESS', NULL, ?)
                 """)
-                .params(userId, screeningId, Instant.now())
+                .params(userId, screeningId, Timestamp.from(java.time.Instant.now()))
                 .update();
     }
 
@@ -55,7 +55,7 @@ public class BookingAttemptServiceImpl implements BookingAttemptService {
                         userId, userId,
                         screeningId, screeningId,
                         reason,
-                        Instant.now()
+                        Timestamp.from(java.time.Instant.now())
                 )
                 .update();
     }

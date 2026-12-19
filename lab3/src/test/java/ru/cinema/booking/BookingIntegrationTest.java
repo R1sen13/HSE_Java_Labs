@@ -17,6 +17,7 @@ import ru.cinema.booking.dto.CreateReservationRequest;
 import ru.cinema.booking.dto.ReservationResponse;
 import ru.cinema.booking.exception.BookingException;
 import ru.cinema.booking.repository.BookingRepository;
+import ru.cinema.booking.repository.StatisticsRepository;
 import ru.cinema.booking.scheduler.ReservationScheduler;
 import ru.cinema.booking.service.*;
 
