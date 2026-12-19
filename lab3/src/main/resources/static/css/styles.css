@@ -103,7 +103,7 @@ h2 { margin-bottom: 5px; font-family: Georgia, "Times New Roman", serif; font-si
 .order-card h2 { margin-bottom: 6px; }
 .order-card .muted { margin-bottom: 28px; font-size: 13px; line-height: 1.5; }
 .order-line { display: flex; justify-content: space-between; gap: 15px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 14px; }
-.order-line strong { text-align: right; }
+.order-line strong { max-width: 190px; text-align: right; line-height: 1.45; }
 .total-line { margin-top: 12px; padding-top: 18px; font-size: 17px; }
 
 .payment-card { display: grid; grid-template-columns: auto 1fr; gap: 20px; padding: 32px; }

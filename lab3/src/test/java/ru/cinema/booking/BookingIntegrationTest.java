@@ -155,6 +155,13 @@ class BookingIntegrationTest {
     }
 
     @Test
+    void expandedCatalogHasMoviesAndSeveralDates() {
+        assertEquals(6, count("SELECT count(*) FROM movies"));
+        assertEquals(10, count("SELECT count(*) FROM screenings"));
+        assertEquals(500, count("SELECT count(*) FROM screening_seats"));
+    }
+
+    @Test
     void competingPaymentsAndExpiration() throws Exception {
         long id = book(1, 31L).reservationId();
         db.update("UPDATE reservations SET expires_at = now()");

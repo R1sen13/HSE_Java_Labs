@@ -175,10 +175,11 @@ function updateOrder() {
     const movie = state.movies.find(item => item.id === state.selectedMovieId);
     const screening = state.screenings.find(item => item.id === state.selectedScreeningId);
     const total = selected.reduce((sum, seat) => sum + Number(seat.price), 0);
+    const seatLabels = selected.map(seat => `ряд ${seat.rowNumber}, место ${seat.seatNumber}`);
 
     $('orderMovie').textContent = movie ? movie.title : 'Фильм не выбран';
     $('orderScreening').textContent = formatScreening(screening);
-    $('selectionInfo').textContent = selected.length ? selected.map(seat => seat.seatNumber).join(', ') : '—';
+    $('selectionInfo').textContent = seatLabels.length ? seatLabels.join(' · ') : '—';
     $('selectionTotal').textContent = money(total);
     $('reserveButton').disabled = selected.length === 0 || !screening || !state.selectedUserId;
 }
