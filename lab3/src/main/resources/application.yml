@@ -1,4 +1,6 @@
 spring:
+  profiles:
+    default: standalone
   application:
     name: cinema-booking
   datasource:

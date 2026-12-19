@@ -320,15 +320,27 @@ java -cp "target/classes:$HOME/.m2/repository/com/google/code/gson/gson/2.10.1/g
 
 ### Запуск
 
-Понадобятся JDK 21, Maven и Docker Compose. Из корня репозитория выполните
+Для запуска готового JAR нужна Java 21. В каталоге с файлом выполните
+
+```bash
+java -jar cinema-booking-1.0.0.jar
+```
+
+Откройте [http://localhost:8080/](http://localhost:8080/). Для остановки нажмите Ctrl+C.
+
+По умолчанию профиль `standalone` запускает встроенный PostgreSQL. Данные сохраняются в `~/.cinema-booking/postgres`. Для другой базы укажите `--booking.data-dir=/путь/к/отдельному/каталогу`. Запускайте приложение от обычного пользователя.
+
+Чтобы собрать JAR из исходников, выполните `mvn package` в каталоге `lab3` с JDK 21 и Maven. Готовый файл появится в `target/`.
+
+Для работы с прежней базой в Docker Compose выполните из корня репозитория
 
 ```bash
 cd lab3
 docker compose up -d --wait
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=external
 ```
 
-Откройте [http://localhost:8080/](http://localhost:8080/).
+Для готового JAR добавьте аргумент `--spring.profiles.active=external` при запуске с внешней базой.
 
 ### Архитектура
 
