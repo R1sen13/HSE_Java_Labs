@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.*;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,36 +34,21 @@ class BookingIntegrationTest {
     private BookingService booking;
     private ReservationService reservations;
     private ReservationScheduler scheduler;
+    private StatisticsService statistics;
 
     @BeforeAll
     void start() throws Exception {
         postgres = EmbeddedPostgres.start();
         var source = postgres.getPostgresDatabase();
         db = new JdbcTemplate(source);
-        db.execute("""
-                CREATE TABLE users(id bigint PRIMARY KEY);
-                CREATE TABLE screenings(id bigint PRIMARY KEY);
-                CREATE TABLE seats(id bigint PRIMARY KEY, row_number int, seat_number int);
-                CREATE TABLE screening_seats(screening_id bigint, seat_id bigint, status text,
-                    price numeric, reservation_id bigint, PRIMARY KEY(screening_id, seat_id));
-                CREATE TABLE reservations(id bigserial PRIMARY KEY, user_id bigint, screening_id bigint,
-                    status text, created_at timestamptz, expires_at timestamptz, paid_at timestamptz);
-                CREATE TABLE reservation_items(reservation_id bigint, seat_id bigint, price numeric,
-                    UNIQUE(reservation_id, seat_id));
-                CREATE TABLE booking_attempts(
-                    id bigserial PRIMARY KEY,
-                    user_id bigint,
-                    screening_id bigint,
-                    result text NOT NULL,
-                    failure_reason text,
-                    created_at timestamptz NOT NULL DEFAULT now()
-                );
-                INSERT INTO users VALUES (1),(2);
-                INSERT INTO screenings VALUES (10);
-                INSERT INTO seats VALUES (31,1,1),(32,1,2),(33,1,3),(34,2,1);
-                """);
+        Flyway.configure()
+                .dataSource(source)
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
         var manager = new DataSourceTransactionManager(source);
         var repository = new BookingRepository(JdbcClient.create(source));
+        statistics = new StatisticsService(new StatisticsRepository(JdbcClient.create(source)));
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class, ReservationService.class);
         context.registerBean(DataSourceTransactionManager.class, () -> manager);
@@ -84,13 +70,15 @@ class BookingIntegrationTest {
     @BeforeEach
     void reset() {
         db.execute("""
-                TRUNCATE booking_attempts, reservations, reservation_items, screening_seats;
-                INSERT INTO screening_seats SELECT 10, id, 'AVAILABLE', 500, NULL FROM seats;
+                UPDATE screening_seats SET status = 'AVAILABLE', reservation_id = NULL;
+                DELETE FROM reservation_items;
+                DELETE FROM booking_attempts;
+                DELETE FROM reservations;
                 """);
     }
 
     private ReservationResponse book(long user, Long... seats) {
-        return booking.createReservation(new CreateReservationRequest(user, 10L, List.of(seats)));
+        return booking.createReservation(new CreateReservationRequest(user, 1L, List.of(seats)));
     }
 
     @Test
@@ -131,12 +119,29 @@ class BookingIntegrationTest {
     }
 
     @Test
+    void statisticsReflectAttemptsAndCurrentSeats() {
+        book(1, 31L);
+        assertThrows(BookingException.class, () -> book(2, 31L));
+
+        var result = statistics.getStatistics();
+
+        assertEquals(2, result.totalAttempts());
+        assertEquals(1, result.successfulAttempts());
+        assertEquals(1, result.failedAttempts());
+        assertEquals(50.0, result.successRate());
+        assertEquals(1L, result.failureReasons().get("SEAT_UNAVAILABLE"));
+        assertEquals(1, result.heldSeats());
+        assertEquals(0, result.soldSeats());
+        assertEquals(0, result.expiredReservations());
+    }
+
+    @Test
     void competingPaymentsAndExpiration() throws Exception {
         long id = book(1, 31L).reservationId();
         db.update("UPDATE reservations SET expires_at = now()");
         race(() -> reservations.confirmPayment(id, 1), () -> reservations.expire(id));
         assertEquals("EXPIRED", reservations.getById(id, 1).status());
-        assertEquals(4, count("SELECT count(*) FROM screening_seats WHERE reservation_id IS NULL"));
+        assertEquals(50, count("SELECT count(*) FROM screening_seats WHERE screening_id = 1 AND reservation_id IS NULL"));
     }
 
     @Test
