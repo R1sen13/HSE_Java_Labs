@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Кинотеатр</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <script defer src="/js/app.js"></script>
+</head>
+<body>
+<header>
+    <strong>Кинотеатр</strong>
+    <button id="ticketsNav" hidden>Билеты</button>
+    <button id="statsNav" hidden>Статистика</button>
+</header>
+<main>
+    <p id="message" role="status" hidden></p>
+    <section id="userPage">
+        <h1 id="userTitle">Кто будет бронировать?</h1>
+        <div id="users" role="group" aria-labelledby="userTitle"></div>
+    </section>
+    <section id="seatsPage" hidden>
+        <div class="booker">
+            <span>Бронирует <strong id="currentUser"></strong></span>
+            <button id="changeUser">Сменить</button>
+        </div>
+        <h1>Фильмы</h1>
+        <div id="movieCards"></div>
+        <div class="booking">
+            <div>
+                <h2 id="orderMovie"></h2>
+                <p>Сеансы</p>
+                <div id="screeningCards"></div>
+            </div>
+            <div class="hall">
+                <div class="screen">Экран</div>
+                <div class="map" id="seatMap"></div>
+                <div class="legend">
+                    <span class="available">Свободно</span>
+                    <span class="selected">Выбрано</span>
+                    <span class="held">Бронь</span>
+                    <span class="sold">Продано</span>
+                </div>
+            </div>
+        </div>
+        <div class="order">
+            <span id="selectionInfo"></span>
+            <strong id="selectionTotal"></strong>
+            <button class="primary" id="reserveButton" disabled>Забронировать</button>
+        </div>
+    </section>
+    <section id="paymentPage" hidden>
+        <h1>Бронь № <span id="reservationNumber"></span></h1>
+        <h2 id="paymentMovie"></h2>
+        <p>Бронирует <strong id="paymentUser"></strong></p>
+        <p id="paymentDetails"></p>
+        <p id="paymentSeats"></p>
+        <div class="order">
+            <span id="timer"></span>
+            <strong id="paymentTotal"></strong>
+            <button id="cancelButton">Отменить</button>
+            <button class="primary" id="payButton">Оплатить</button>
+        </div>
+    </section>
+    <section id="statsPage" hidden>
+        <h1>Статистика</h1>
+        <div class="booking">
+            <table><tbody id="statistics"></tbody></table>
+            <div class="hall">
+                <h2 id="statsHallTitle"></h2>
+                <div class="map" id="statsSeatMap"></div>
+            </div>
+        </div>
+    </section>
+</main>
+</body>
+</html>

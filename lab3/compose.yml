@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: cinema-booking-postgres
+    environment:
+      POSTGRES_DB: cinema_booking
+      POSTGRES_USER: cinema
+      POSTGRES_PASSWORD: cinema
+    ports:
+      - "5432:5432"
+    volumes:
+      - cinema_booking_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cinema -d cinema_booking"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  cinema_booking_data:

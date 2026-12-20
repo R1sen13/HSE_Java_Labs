@@ -1,0 +1,25 @@
+spring:
+  profiles:
+    default: standalone
+  application:
+    name: cinema-booking
+  datasource:
+    url: jdbc:postgresql://localhost:5432/cinema_booking
+    username: cinema
+    password: cinema
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+server:
+  port: 8080
+booking:
+  hold-duration: 5m
+  expiration-check-ms: 5000
